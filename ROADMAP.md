@@ -10,6 +10,7 @@
 - **Dark mode**: Dark theme for the NYT Crossword page.
 - **Improved stats**: Streak graph and average solve time by day of week over time, building on existing spreadsheet work and using the extension's authenticated session to avoid unreliable auth.
 - **Configurable keyboard shortcuts**: Allow customizing the pencil mode shortcut (and future shortcuts).
+- **Per-path zoom**: Remember a separate zoom level for NYT Crossword pages (via Chrome's `per-tab` zoom API) without affecting the rest of `nytimes.com`.
 
 ## Done
 
