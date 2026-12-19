@@ -1,0 +1,236 @@
+/* Fullscreen toolbar button */
+.xword-plus-fs-item {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+button.xword-plus-fs-btn {
+  position: relative !important;
+  z-index: 2 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: inherit !important;
+  line-height: 1 !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+}
+
+button.xword-plus-fs-btn:hover {
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+
+button.xword-plus-fs-btn[aria-pressed='true'] {
+  background: rgba(0, 0, 0, 0.1) !important;
+}
+
+button.xword-plus-fs-btn svg {
+  pointer-events: none !important;
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Inline toolbar title (only visible in fullscreen) */
+.xword-plus-toolbar-title {
+  display: none;
+}
+
+html.xword-plus-fullscreen .xword-plus-toolbar-title {
+  display: block !important;
+  list-style: none !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: inherit !important;
+  opacity: 0.85 !important;
+  padding: 0 16px !important;
+  text-align: left !important;
+}
+
+/* Theater / tab-fill fullscreen mode (only active when toggled) */
+html.xword-plus-fullscreen,
+html.xword-plus-fullscreen body {
+  overflow: hidden !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-hide='true'] {
+  display: none !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-ancestor='true'] {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  top: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Toolbar layout: [Settings] [Timer/Pause] [Title] [Tools ... Fullscreen] */
+html.xword-plus-fullscreen [data-xwp-toolbar-bar='true'] {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 12px !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 24px !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  top: 0 !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-toolbar-left='true'] {
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-toolbar-timer='true'] {
+  position: static !important;
+  left: auto !important;
+  right: auto !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 4px 0 4px !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-toolbar-tools='true'] {
+  position: static !important;
+  transform: none !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  margin-left: 0 !important;
+}
+
+/* Main board + clues layout */
+html.xword-plus-fullscreen [data-xwp-main='true'] {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: var(--xwp-content-height, calc(100vh - 48px)) !important;
+  max-height: var(--xwp-content-height, calc(100vh - 48px)) !important;
+  margin: 0 !important;
+  padding: 16px 28px !important;
+  gap: 28px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+/* Board column, clue bar, intermediate wrappers, and SVG */
+html.xword-plus-fullscreen [data-xwp-board-col='true'] {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  flex: 0 0 auto !important;
+  width: var(--xwp-board-size, 75vh) !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 12px !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-clue-bar='true'] {
+  width: 100% !important;
+  max-width: none !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-board-wrap='true'] {
+  width: var(--xwp-board-size, 75vh) !important;
+  height: var(--xwp-board-size, 75vh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-board-svg='true'] {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block !important;
+}
+
+/* Clue lists */
+html.xword-plus-fullscreen [data-xwp-clues-col='true'] {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: row !important;
+  gap: 24px !important;
+  box-sizing: border-box !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-clues-col='true'] > div,
+html.xword-plus-fullscreen [data-xwp-clues-col='true'] [class*='xwd__clue-list--wrapper'] {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+html.xword-plus-fullscreen [data-xwp-clues-col='true'] ol,
+html.xword-plus-fullscreen [data-xwp-clues-col='true'] [class*='xwd__clue-list--list'] {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: 100% !important;
+  overflow-y: auto !important;
+  padding-right: 10px !important;
+}

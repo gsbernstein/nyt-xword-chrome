@@ -6,7 +6,8 @@
   "content_scripts": [
     {
       "matches": ["https://*.nytimes.com/crosswords*"],
-      "js": ["contentScript.js"]
+      "js": ["contentScript.js", "fullscreen.js"],
+      "css": ["fullscreen.css"]
     }
   ]
 }

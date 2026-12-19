@@ -2,11 +2,15 @@
 
 ## In Progress
 
-- **Keyboard shortcut to toggle pencil mode**: Testing double-tap `Shift` for now; make the shortcut configurable later.
+- **Resize / Fullscreen**: Theater / tab-fill fullscreen toggle button in the puzzle toolbar to hide page chrome, expand the board and clues to fill the window without scrolling, and remember the last setting across refreshes and puzzles.
 
 ## Later
 
-- **Resize / Fullscreen**: Resize the puzzle to fill larger windows, with a desktop fullscreen button to avoid scrolling.
 - **Pencil button focus**: Clicking the pencil button directly shouldn't steal focus from the grid (less important with a keyboard shortcut).
 - **Dark mode**: Dark theme for the NYT Crossword page.
 - **Improved stats**: Streak graph and average solve time by day of week over time, building on existing spreadsheet work and using the extension's authenticated session to avoid unreliable auth.
+- **Configurable keyboard shortcuts**: Allow customizing the pencil mode shortcut (and future shortcuts).
+
+## Done
+
+- **Keyboard shortcut to toggle pencil mode**: Double-tap `Shift` toggles pencil mode without stealing focus from the grid.
