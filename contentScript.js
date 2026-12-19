@@ -6,6 +6,7 @@
 
   const heldShiftCodes = new Set();
   const heldOtherKeys = new Set();
+  const heldKeysPressedWithMeta = new Set();
   let shiftDownTime = null;
   let otherKeyPressed = false;
   let lastShiftTapTime = null;
@@ -99,7 +100,11 @@
           lastShiftTapTime = null;
         }
       } else {
-        heldOtherKeys.add(getKeyId(e));
+        const id = getKeyId(e);
+        if (e.metaKey && e.key !== 'Meta' && !heldOtherKeys.has(id)) {
+          heldKeysPressedWithMeta.add(id);
+        }
+        heldOtherKeys.add(id);
         otherKeyPressed = true;
         lastShiftTapTime = null;
       }
@@ -134,7 +139,15 @@
           otherKeyPressed = false;
         }
       } else {
-        heldOtherKeys.delete(getKeyId(e));
+        const id = getKeyId(e);
+        heldOtherKeys.delete(id);
+        heldKeysPressedWithMeta.delete(id);
+        if (e.key === 'Meta') {
+          for (const metaKeyId of heldKeysPressedWithMeta) {
+            heldOtherKeys.delete(metaKeyId);
+          }
+          heldKeysPressedWithMeta.clear();
+        }
       }
     },
     { capture: true }
@@ -151,15 +164,15 @@
     { capture: true }
   );
 
-  window.addEventListener(
-    'blur',
-    () => {
-      heldShiftCodes.clear();
-      heldOtherKeys.clear();
-      shiftDownTime = null;
-      otherKeyPressed = false;
-      lastShiftTapTime = null;
-    },
-    { capture: true }
-  );
+  window.addEventListener('blur', (e) => {
+    if (e.target !== window) {
+      return;
+    }
+    heldShiftCodes.clear();
+    heldOtherKeys.clear();
+    heldKeysPressedWithMeta.clear();
+    shiftDownTime = null;
+    otherKeyPressed = false;
+    lastShiftTapTime = null;
+  });
 })();
