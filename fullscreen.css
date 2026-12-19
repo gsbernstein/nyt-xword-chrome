@@ -149,6 +149,10 @@ html.xword-plus-fullscreen [data-xwp-main='true'] {
   overflow: hidden !important;
 }
 
+html.xword-plus-fullscreen.xword-plus-fullscreen-scroll [data-xwp-main='true'] {
+  overflow: auto !important;
+}
+
 /* Board column, clue bar, intermediate wrappers, and SVG */
 html.xword-plus-fullscreen [data-xwp-board-col='true'] {
   display: flex !important;

@@ -2,6 +2,7 @@
   'use strict';
 
   const FULLSCREEN_CLASS = 'xword-plus-fullscreen';
+  const FULLSCREEN_SCROLL_CLASS = 'xword-plus-fullscreen-scroll';
   const BUTTON_ATTR = 'data-xword-plus-fullscreen';
   const TITLE_ATTR = 'data-xword-plus-title';
   const STORAGE_KEY = 'xword-plus-fullscreen';
@@ -66,8 +67,13 @@
       typeof el.className === 'string'
         ? el.className
         : el.getAttribute('class') || '';
-    return /modal|portal|dialog|menu|toast|overlay|popover/i.test(
-      `${id} ${cls}`
+    if (/modal|portal|dialog|menu|toast|overlay|popover/i.test(`${id} ${cls}`)) {
+      return true;
+    }
+    return Boolean(
+      el.querySelector(
+        '[role="dialog"]:not([aria-hidden="true"]):not([hidden]), [aria-modal="true"]:not([aria-hidden="true"]):not([hidden])'
+      )
     );
   }
 
@@ -262,9 +268,23 @@
           break;
         }
       }
-      if (!keep && !isProtectedOverlay(child)) {
+      if (keep || isProtectedOverlay(child)) {
+        if (child.hasAttribute('data-xwp-hide')) {
+          child.removeAttribute('data-xwp-hide');
+        }
+      } else {
         setAttr(child, 'data-xwp-hide', 'true');
       }
+    }
+  }
+
+  function unhideAncestors(el) {
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.hasAttribute('data-xwp-hide')) {
+        cur.removeAttribute('data-xwp-hide');
+      }
+      cur = cur.parentElement;
     }
   }
 
@@ -293,9 +313,7 @@
             if (!parent) {
               return NodeFilter.FILTER_REJECT;
             }
-            if (
-              parent.closest('button, a, svg, script, style, [role="button"]')
-            ) {
+            if (parent.closest('button, svg, script, style, [role="button"]')) {
               return NodeFilter.FILTER_REJECT;
             }
             return NodeFilter.FILTER_ACCEPT;
@@ -312,6 +330,21 @@
         const raw = (textNode.nodeValue || '').replace(/\s+/g, ' ').trim();
         if (!raw || /^print$/i.test(raw)) {
           continue;
+        }
+
+        const anchor = textNode.parentElement
+          ? textNode.parentElement.closest('a')
+          : null;
+        if (anchor) {
+          const isBylineAnchor = Boolean(
+            pendingPrefix ||
+              anchor.closest(
+                '[class*="byline" i], [class*="author" i], [class*="constructor" i], [class*="editor" i]'
+              )
+          );
+          if (!isBylineAnchor) {
+            continue;
+          }
         }
 
         if (/^(by|edited by)$/i.test(raw)) {
@@ -359,6 +392,9 @@
     }
 
     // 1. Walk from LCA up to document.body (exclusive): expand ancestors & hide unrelated siblings
+    unhideAncestors(boardSvg);
+    unhideAncestors(toolbarBar);
+
     let cur = lca;
     while (cur && cur !== document.body && cur !== document.documentElement) {
       setAttr(cur, 'data-xwp-ancestor', 'true');
@@ -391,8 +427,32 @@
       mainArea = lca;
     }
 
-    // Hide unrelated siblings inside LCA (keeping toolbarBar and mainArea)
-    hideUnrelatedSiblings(lca, [toolbarBar, mainArea]);
+    // Hide unrelated siblings inside LCA (keeping toolbarBar and board/clues branch)
+    const keepInLca = [toolbarBar];
+    const sharedLcaClueChildren = [];
+    if (mainArea !== lca) {
+      keepInLca.push(mainArea);
+    } else {
+      keepInLca.push(boardSvg);
+      const toolbarLcaChild =
+        toolbarBar.parentElement === lca
+          ? toolbarBar
+          : getDirectChildContaining(lca, toolbarBar);
+      const boardLcaChild = getDirectChildContaining(lca, boardSvg);
+      for (const child of lca.children) {
+        if (
+          child !== toolbarLcaChild &&
+          child !== boardLcaChild &&
+          !isProtectedOverlay(child) &&
+          (child.querySelector('[class*="clue-list"]') ||
+            child.querySelector('ol'))
+        ) {
+          keepInLca.push(child);
+          sharedLcaClueChildren.push(child);
+        }
+      }
+    }
+    hideUnrelatedSiblings(lca, keepInLca);
 
     // Expand ancestors between mainArea and lca (exclusive) and hide their unrelated siblings
     if (mainArea !== lca) {
@@ -409,7 +469,7 @@
       cur = toolbarBar.parentElement;
       while (cur && cur !== lca && cur !== document.body) {
         setAttr(cur, 'data-xwp-ancestor', 'true');
-        hideUnrelatedSiblings(cur, [toolbarBar, mainArea]);
+        hideUnrelatedSiblings(cur, keepInLca);
         cur = cur.parentElement;
       }
     }
@@ -417,31 +477,37 @@
     // 3. Mark mainArea, board column, board wrappers, clue bar, clue column, and SVG
     if (mainArea !== lca) {
       setAttr(mainArea, 'data-xwp-main', 'true');
+    }
 
-      const boardCol = getDirectChildContaining(mainArea, boardSvg);
-      if (boardCol) {
-        setAttr(boardCol, 'data-xwp-board-col', 'true');
+    const boardCol = getDirectChildContaining(mainArea, boardSvg);
+    if (boardCol) {
+      setAttr(boardCol, 'data-xwp-board-col', 'true');
 
+      if (mainArea !== lca) {
         for (const child of mainArea.children) {
           if (child !== boardCol && !isProtectedOverlay(child)) {
             setAttr(child, 'data-xwp-clues-col', 'true');
           }
         }
-
-        const clueBar = boardCol.querySelector('[class*="clue-bar"]');
-        if (clueBar) {
-          setAttr(clueBar, 'data-xwp-clue-bar', 'true');
+      } else {
+        for (const child of sharedLcaClueChildren) {
+          setAttr(child, 'data-xwp-clues-col', 'true');
         }
+      }
 
-        let wrap = boardSvg.parentElement;
-        while (wrap && wrap !== boardCol) {
-          if (clueBar && wrap.contains(clueBar)) {
-            setAttr(wrap, 'data-xwp-board-col', 'true');
-          } else {
-            setAttr(wrap, 'data-xwp-board-wrap', 'true');
-          }
-          wrap = wrap.parentElement;
+      const clueBar = boardCol.querySelector('[class*="clue-bar"]');
+      if (clueBar) {
+        setAttr(clueBar, 'data-xwp-clue-bar', 'true');
+      }
+
+      let wrap = boardSvg.parentElement;
+      while (wrap && wrap !== boardCol) {
+        if (clueBar && wrap.contains(clueBar)) {
+          setAttr(wrap, 'data-xwp-board-col', 'true');
+        } else {
+          setAttr(wrap, 'data-xwp-board-wrap', 'true');
         }
+        wrap = wrap.parentElement;
       }
     }
 
@@ -554,10 +620,17 @@
     if (!btn) {
       return;
     }
+    const nextPressed = String(isFullscreen);
+    if (
+      btn.getAttribute('aria-pressed') === nextPressed &&
+      btn.firstElementChild
+    ) {
+      return;
+    }
     const label = isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
-    btn.setAttribute('aria-pressed', String(isFullscreen));
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
+    setAttr(btn, 'aria-pressed', nextPressed);
+    setAttr(btn, 'aria-label', label);
+    setAttr(btn, 'title', label);
     btn.innerHTML = isFullscreen ? EXIT_ICON_SVG : ENTER_ICON_SVG;
   }
 
@@ -582,13 +655,27 @@
     const clueBarH = clueBar ? clueBar.getBoundingClientRect().height || 0 : 0;
 
     // Account for padding: 16px 28px (32px vertical, 56px horizontal) and 28px gap
-    const contentH = Math.max(240, Math.floor(vh - toolbarH));
-    const boardMaxH = Math.max(
-      240,
-      Math.floor(contentH - 32 - clueBarH - (clueBarH ? 12 : 0))
+    const contentH = Math.max(0, Math.floor(vh - toolbarH));
+    const availH = Math.floor(
+      contentH - 32 - clueBarH - (clueBarH ? 12 : 0)
     );
-    const boardMaxW = Math.max(240, Math.floor((vw - 56 - 28) * 0.54));
-    const boardSize = Math.min(boardMaxH, boardMaxW);
+    const availW = Math.floor((vw - 56 - 28) * 0.54);
+    const minUsableBoard = 120;
+    const needsScroll = availH < minUsableBoard || availW < minUsableBoard;
+    const boardSize = needsScroll
+      ? Math.max(
+          minUsableBoard,
+          Math.min(
+            availH > 0 ? availH : minUsableBoard,
+            availW > 0 ? availW : minUsableBoard
+          )
+        )
+      : Math.min(availH, availW);
+
+    document.documentElement.classList.toggle(
+      FULLSCREEN_SCROLL_CLASS,
+      needsScroll
+    );
 
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--xwp-content-height', `${contentH}px`);
@@ -611,8 +698,17 @@
     }
   }
 
+  function isHubPath() {
+    const path = window.location.pathname.replace(/\/+$/, '');
+    return path === '/crosswords';
+  }
+
+  function canUseFullscreen() {
+    return !isHubPath() && Boolean(findToolbar() && findBoardSvg());
+  }
+
   function syncSavedPreference() {
-    if (!isFullscreen && loadPreference() && (findToolbar() || findBoardSvg())) {
+    if (!isFullscreen && loadPreference() && canUseFullscreen()) {
       setFullscreen(true, { persist: false });
     }
   }
@@ -636,6 +732,7 @@
         updateLayoutMetrics();
       });
     } else {
+      document.documentElement.classList.remove(FULLSCREEN_SCROLL_CLASS);
       clearDomMarks();
       const rootStyle = document.documentElement.style;
       rootStyle.removeProperty('--xwp-content-height');
@@ -647,6 +744,9 @@
   }
 
   function toggleFullscreen() {
+    if (!isFullscreen && !canUseFullscreen()) {
+      return;
+    }
     setFullscreen(!isFullscreen, { persist: true });
   }
 
@@ -684,8 +784,6 @@
         typeof prevFocus.focus === 'function'
       ) {
         prevFocus.focus();
-      } else if (document.activeElement === btn) {
-        btn.blur();
       }
     });
 
@@ -723,7 +821,7 @@
       rafObserveId = null;
       ensureButton();
       if (isFullscreen) {
-        if (!findToolbar() && !findBoardSvg()) {
+        if (!canUseFullscreen()) {
           setFullscreen(false, { persist: false });
         } else {
           markDomElements();
