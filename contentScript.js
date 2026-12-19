@@ -2,10 +2,17 @@
   'use strict';
 
   const DOUBLE_TAP_MS = 350;
+  const MAX_TAP_DURATION_MS = 250;
 
-  let shiftDown = false;
+  const heldShiftCodes = new Set();
+  const heldOtherKeys = new Set();
+  let shiftDownTime = null;
   let otherKeyPressed = false;
-  let lastShiftTapTime = 0;
+  let lastShiftTapTime = null;
+
+  function getKeyId(e) {
+    return e.code || e.key;
+  }
 
   function findPencilButton() {
     const selectors = [
@@ -72,15 +79,29 @@
     'keydown',
     (e) => {
       if (e.key === 'Shift') {
+        const code = e.code || 'Shift';
         if (e.repeat) {
           otherKeyPressed = true;
-        } else if (!shiftDown) {
-          shiftDown = true;
+          lastShiftTapTime = null;
+        } else if (
+          heldShiftCodes.size === 0 &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.metaKey &&
+          heldOtherKeys.size === 0
+        ) {
+          heldShiftCodes.add(code);
+          shiftDownTime = performance.now();
           otherKeyPressed = false;
+        } else {
+          heldShiftCodes.add(code);
+          otherKeyPressed = true;
+          lastShiftTapTime = null;
         }
       } else {
+        heldOtherKeys.add(getKeyId(e));
         otherKeyPressed = true;
-        lastShiftTapTime = 0;
+        lastShiftTapTime = null;
       }
     },
     { capture: true }
@@ -90,17 +111,30 @@
     'keyup',
     (e) => {
       if (e.key === 'Shift') {
-        if (shiftDown && !otherKeyPressed) {
+        const code = e.code || 'Shift';
+        heldShiftCodes.delete(code);
+        if (heldShiftCodes.size === 0) {
           const now = performance.now();
-          if (now - lastShiftTapTime <= DOUBLE_TAP_MS) {
-            lastShiftTapTime = 0;
-            togglePencil();
+          const isShortTap =
+            shiftDownTime !== null && now - shiftDownTime <= MAX_TAP_DURATION_MS;
+          if (!otherKeyPressed && isShortTap) {
+            if (
+              lastShiftTapTime !== null &&
+              now - lastShiftTapTime <= DOUBLE_TAP_MS
+            ) {
+              lastShiftTapTime = null;
+              togglePencil();
+            } else {
+              lastShiftTapTime = now;
+            }
           } else {
-            lastShiftTapTime = now;
+            lastShiftTapTime = null;
           }
+          shiftDownTime = null;
+          otherKeyPressed = false;
         }
-        shiftDown = false;
-        otherKeyPressed = false;
+      } else {
+        heldOtherKeys.delete(getKeyId(e));
       }
     },
     { capture: true }
@@ -109,9 +143,9 @@
   window.addEventListener(
     'mousedown',
     () => {
-      if (shiftDown) {
+      if (heldShiftCodes.size > 0) {
         otherKeyPressed = true;
-        lastShiftTapTime = 0;
+        lastShiftTapTime = null;
       }
     },
     { capture: true }
@@ -120,9 +154,11 @@
   window.addEventListener(
     'blur',
     () => {
-      shiftDown = false;
+      heldShiftCodes.clear();
+      heldOtherKeys.clear();
+      shiftDownTime = null;
       otherKeyPressed = false;
-      lastShiftTapTime = 0;
+      lastShiftTapTime = null;
     },
     { capture: true }
   );
