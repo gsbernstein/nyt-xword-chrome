@@ -1,20 +1,12 @@
 {
+  "manifest_version": 3,
   "name": "xword+",
   "version": "1.0",
   "description": "Improving the NYT Crossword",
-  "permissions": ["activeTab", "declarativeContent", "storage"],
-  "background": {
-    "scripts": ["background.js"],
-    "persistent": false
-  },
-  "page_action": {
-    "default_popup": "popup.html"
-  },
   "content_scripts": [
-   {
-     "matches": ["https://*.nytimes.com/crosswords*"],
-     "js": ["contentScript.js"]
-   }
- ],
-  "manifest_version": 2
+    {
+      "matches": ["https://*.nytimes.com/crosswords*"],
+      "js": ["contentScript.js"]
+    }
+  ]
 }
