@@ -3,6 +3,11 @@
 
   const DOUBLE_TAP_MS = 350;
   const MAX_TAP_DURATION_MS = 250;
+  const SOUND_FILES = {
+    pen: 'sounds/pen-click.mp3',
+    pencil: 'sounds/pencil-scratch.mp3',
+  };
+  const SOUND_VOLUME = 0.7;
 
   const heldShiftCodes = new Set();
   const heldOtherKeys = new Set();
@@ -11,8 +16,8 @@
   let otherKeyPressed = false;
   let lastShiftTapTime = null;
   let audioCtx = null;
-  let noiseBuffer = null;
-  let scratchBuffer = null;
+  const rawAudioPromises = {};
+  const decodedBuffers = {};
   let fallbackPencilActive = false;
 
   function getAudioContext() {
@@ -33,35 +38,68 @@
     }
   }
 
-  function getNoiseBuffer(ctx) {
-    if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
-      return noiseBuffer;
+  function getSoundUrl(key) {
+    const file = SOUND_FILES[key];
+    if (!file) {
+      return null;
     }
 
-    const length = Math.floor(ctx.sampleRate * 0.25);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
+    if (
+      typeof chrome === 'undefined' ||
+      !chrome?.runtime ||
+      typeof chrome.runtime.getURL !== 'function'
+    ) {
+      return null;
     }
-    noiseBuffer = buffer;
-    return noiseBuffer;
+
+    try {
+      return chrome.runtime.getURL(file);
+    } catch {
+      return null;
+    }
   }
 
-  function getScratchBuffer(ctx) {
-    if (scratchBuffer && scratchBuffer.sampleRate === ctx.sampleRate) {
-      return scratchBuffer;
+  function preloadSoundBytes(key) {
+    if (rawAudioPromises[key]) {
+      return rawAudioPromises[key];
     }
 
-    const length = Math.floor(ctx.sampleRate * 0.15);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      const grain = 0.55 + 0.45 * Math.sin(i * 0.09) * Math.cos(i * 0.037);
-      data[i] = (Math.random() * 2 - 1) * grain;
+    const url = getSoundUrl(key);
+    if (!url || typeof fetch !== 'function') {
+      return Promise.resolve(null);
     }
-    scratchBuffer = buffer;
-    return scratchBuffer;
+
+    rawAudioPromises[key] = fetch(url)
+      .then((response) => {
+        if (!response || !response.ok) {
+          return null;
+        }
+        return response.arrayBuffer();
+      })
+      .catch(() => null);
+
+    return rawAudioPromises[key];
+  }
+
+  function getDecodedBuffer(ctx, key) {
+    if (decodedBuffers[key]) {
+      return Promise.resolve(decodedBuffers[key]);
+    }
+
+    return preloadSoundBytes(key)
+      .then((arrayBuffer) => {
+        if (!arrayBuffer) {
+          return null;
+        }
+        return ctx.decodeAudioData(arrayBuffer.slice(0));
+      })
+      .then((buffer) => {
+        if (buffer) {
+          decodedBuffers[key] = buffer;
+        }
+        return buffer || null;
+      })
+      .catch(() => null);
   }
 
   function withAudioContext(fn) {
@@ -97,98 +135,26 @@
     }
   }
 
-  function playPenClick() {
+  function playSound(key) {
     withAudioContext((ctx) => {
-      const now = ctx.currentTime;
-      const noise = getNoiseBuffer(ctx);
-
-      // Transient 1: initial small latch click + plastic body thump
-      const src1 = ctx.createBufferSource();
-      src1.buffer = noise;
-      const filter1 = ctx.createBiquadFilter();
-      filter1.type = 'bandpass';
-      filter1.frequency.setValueAtTime(2800, now);
-      filter1.Q.setValueAtTime(2.4, now);
-      const gain1 = ctx.createGain();
-      gain1.gain.setValueAtTime(0.001, now);
-      gain1.gain.linearRampToValueAtTime(0.14, now + 0.001);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.01);
-      src1.connect(filter1).connect(gain1).connect(ctx.destination);
-      src1.start(now);
-      src1.stop(now + 0.015);
-
-      const thump = ctx.createOscillator();
-      thump.type = 'triangle';
-      thump.frequency.setValueAtTime(950, now);
-      thump.frequency.exponentialRampToValueAtTime(420, now + 0.01);
-      const thumpGain = ctx.createGain();
-      thumpGain.gain.setValueAtTime(0.001, now);
-      thumpGain.gain.linearRampToValueAtTime(0.06, now + 0.001);
-      thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
-      thump.connect(thumpGain).connect(ctx.destination);
-      thump.start(now);
-      thump.stop(now + 0.015);
-
-      // Transient 2: sharper main retractable pen click + snap
-      const t2 = now + 0.022;
-      const src2 = ctx.createBufferSource();
-      src2.buffer = noise;
-      const filter2 = ctx.createBiquadFilter();
-      filter2.type = 'bandpass';
-      filter2.frequency.setValueAtTime(4300, t2);
-      filter2.Q.setValueAtTime(1.8, t2);
-      const gain2 = ctx.createGain();
-      gain2.gain.setValueAtTime(0.001, t2);
-      gain2.gain.linearRampToValueAtTime(0.24, t2 + 0.001);
-      gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.014);
-      src2.connect(filter2).connect(gain2).connect(ctx.destination);
-      src2.start(t2);
-      src2.stop(t2 + 0.02);
-
-      const snap = ctx.createOscillator();
-      snap.type = 'sine';
-      snap.frequency.setValueAtTime(2500, t2);
-      snap.frequency.exponentialRampToValueAtTime(1400, t2 + 0.012);
-      const snapGain = ctx.createGain();
-      snapGain.gain.setValueAtTime(0.001, t2);
-      snapGain.gain.linearRampToValueAtTime(0.07, t2 + 0.001);
-      snapGain.gain.exponentialRampToValueAtTime(0.001, t2 + 0.014);
-      snap.connect(snapGain).connect(ctx.destination);
-      snap.start(t2);
-      snap.stop(t2 + 0.02);
+      getDecodedBuffer(ctx, key)
+        .then((buffer) => {
+          if (!buffer) {
+            return;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          const gain = ctx.createGain();
+          gain.gain.value = SOUND_VOLUME;
+          src.connect(gain).connect(ctx.destination);
+          src.start(ctx.currentTime);
+        })
+        .catch(() => {});
     });
   }
 
-  function playPencilScratch() {
-    withAudioContext((ctx) => {
-      const now = ctx.currentTime;
-      const src = ctx.createBufferSource();
-      src.buffer = getScratchBuffer(ctx);
-
-      const highpass = ctx.createBiquadFilter();
-      highpass.type = 'highpass';
-      highpass.frequency.setValueAtTime(1100, now);
-      highpass.Q.setValueAtTime(0.7, now);
-
-      const bandpass = ctx.createBiquadFilter();
-      bandpass.type = 'bandpass';
-      bandpass.Q.setValueAtTime(1.5, now);
-      bandpass.frequency.setValueAtTime(1900, now);
-      bandpass.frequency.linearRampToValueAtTime(3300, now + 0.055);
-      bandpass.frequency.linearRampToValueAtTime(2400, now + 0.12);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.2, now + 0.015);
-      gain.gain.linearRampToValueAtTime(0.24, now + 0.055);
-      gain.gain.linearRampToValueAtTime(0.14, now + 0.095);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.125);
-
-      src.connect(highpass).connect(bandpass).connect(gain).connect(ctx.destination);
-      src.start(now);
-      src.stop(now + 0.135);
-    });
-  }
+  preloadSoundBytes('pen');
+  preloadSoundBytes('pencil');
 
   function getExplicitPencilState(btn) {
     const ariaPressed = btn.getAttribute('aria-pressed');
@@ -253,11 +219,7 @@
   }
 
   function playToggleSound(isPencilNowActive) {
-    if (isPencilNowActive) {
-      playPencilScratch();
-    } else {
-      playPenClick();
-    }
+    playSound(isPencilNowActive ? 'pencil' : 'pen');
   }
 
   function getKeyId(e) {
