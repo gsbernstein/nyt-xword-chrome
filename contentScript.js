@@ -69,16 +69,23 @@
       return Promise.resolve(null);
     }
 
-    rawAudioPromises[key] = fetch(url)
+    const pending = fetch(url)
       .then((response) => {
         if (!response || !response.ok) {
           return null;
         }
         return response.arrayBuffer();
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then((bytes) => {
+        if (!bytes && rawAudioPromises[key] === pending) {
+          delete rawAudioPromises[key];
+        }
+        return bytes;
+      });
 
-    return rawAudioPromises[key];
+    rawAudioPromises[key] = pending;
+    return pending;
   }
 
   function getDecodedBuffer(ctx, key) {
