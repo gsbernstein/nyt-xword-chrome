@@ -352,6 +352,171 @@
     resolveAndPlay(0);
   }
 
+  function isVisibleElement(el) {
+    if (!el || el.nodeType !== 1) {
+      return false;
+    }
+
+    if (el.hidden || el.getAttribute('aria-hidden') === 'true') {
+      return false;
+    }
+
+    const style = window.getComputedStyle(el);
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.opacity === '0' ||
+      style.pointerEvents === 'none'
+    ) {
+      return false;
+    }
+
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function isEditableElement(el) {
+    if (!el || el.nodeType !== 1) {
+      return false;
+    }
+
+    const target = el.closest(
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""]'
+    );
+    if (!target || target.getAttribute('aria-hidden') === 'true') {
+      return false;
+    }
+
+    const rect = target.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
+  }
+
+  function hasOpenOverlayOrInput(eventTarget) {
+    if (
+      isEditableElement(eventTarget) ||
+      isEditableElement(document.activeElement)
+    ) {
+      return true;
+    }
+
+    const rebusInputs = document.querySelectorAll(
+      '[class*="rebus" i] input, input[class*="rebus" i]'
+    );
+    for (const input of rebusInputs) {
+      if (isVisibleElement(input)) {
+        return true;
+      }
+    }
+
+    const overlays = document.querySelectorAll(
+      '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [class*="xwd__modal--body"], [class*="xwd__modal--content"], [class*="pz-moment__paused"], [class*="xwd__menu--open"]'
+    );
+    for (const overlay of overlays) {
+      if (isVisibleElement(overlay)) {
+        return true;
+      }
+    }
+
+    const expandedTriggers = document.querySelectorAll(
+      'button[aria-expanded="true"], [role="button"][aria-expanded="true"]'
+    );
+    for (const trigger of expandedTriggers) {
+      if (isVisibleElement(trigger)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  function isPauseCandidate(btn) {
+    if (!btn || btn.nodeType !== 1) {
+      return false;
+    }
+
+    if (
+      btn.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')
+    ) {
+      return false;
+    }
+
+    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') {
+      return false;
+    }
+
+    if (!isVisibleElement(btn)) {
+      return false;
+    }
+
+    const labelText = [
+      btn.getAttribute('aria-label') || '',
+      btn.getAttribute('title') || '',
+      btn.textContent || '',
+    ].join(' ');
+    if (/\b(resume|play|unpause|start)\b/i.test(labelText)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  function findPauseButton() {
+    const selectors = [
+      'button[aria-label*="pause" i]',
+      '[role="button"][aria-label*="pause" i]',
+      'button[title*="pause" i]',
+      'button[class*="pause" i]',
+      '[class*="timer" i] button',
+    ];
+
+    for (const selector of selectors) {
+      const matches = document.querySelectorAll(selector);
+      for (const el of matches) {
+        if (isPauseCandidate(el)) {
+          return el;
+        }
+      }
+    }
+
+    const buttons = document.querySelectorAll('button');
+    for (const btn of buttons) {
+      if (!isPauseCandidate(btn)) {
+        continue;
+      }
+
+      const ariaLabel = btn.getAttribute('aria-label') || '';
+      const title = btn.getAttribute('title') || '';
+      const text = btn.textContent || '';
+      if (
+        /\bpause\b/i.test(ariaLabel) ||
+        /\bpause\b/i.test(title) ||
+        /\bpause\b/i.test(text)
+      ) {
+        return btn;
+      }
+
+      const descendants = btn.querySelectorAll('[class]');
+      for (const el of descendants) {
+        if (/pause/i.test(getElementClassString(el))) {
+          return btn;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  function pausePuzzle() {
+    const btn = findPauseButton();
+    if (!btn) {
+      console.debug('[xword+] Pause button not found on page');
+      return false;
+    }
+
+    btn.click();
+    return true;
+  }
+
   window.addEventListener(
     'keydown',
     (e) => {
@@ -450,5 +615,28 @@
     shiftDownTime = null;
     otherKeyPressed = false;
     lastShiftTapTime = null;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (
+      e.key !== 'Escape' ||
+      e.repeat ||
+      e.isComposing ||
+      e.defaultPrevented ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey ||
+      e.shiftKey
+    ) {
+      return;
+    }
+
+    if (hasOpenOverlayOrInput(e.target)) {
+      return;
+    }
+
+    if (pausePuzzle()) {
+      e.preventDefault();
+    }
   });
 })();
