@@ -3,6 +3,11 @@
 
   const DOUBLE_TAP_MS = 350;
   const MAX_TAP_DURATION_MS = 250;
+  const SOUND_FILES = {
+    pen: 'sounds/pen-click.mp3',
+    pencil: 'sounds/pencil-scratch.mp3',
+  };
+  const SOUND_VOLUME = 0.7;
 
   const heldShiftCodes = new Set();
   const heldOtherKeys = new Set();
@@ -10,6 +15,219 @@
   let shiftDownTime = null;
   let otherKeyPressed = false;
   let lastShiftTapTime = null;
+  let audioCtx = null;
+  const rawAudioPromises = {};
+  const decodedBuffers = {};
+  let fallbackPencilActive = false;
+
+  function getAudioContext() {
+    if (audioCtx) {
+      return audioCtx;
+    }
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return null;
+    }
+
+    try {
+      audioCtx = new AudioCtx();
+      return audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function getSoundUrl(key) {
+    const file = SOUND_FILES[key];
+    if (!file) {
+      return null;
+    }
+
+    if (
+      typeof chrome === 'undefined' ||
+      !chrome?.runtime ||
+      typeof chrome.runtime.getURL !== 'function'
+    ) {
+      return null;
+    }
+
+    try {
+      return chrome.runtime.getURL(file);
+    } catch {
+      return null;
+    }
+  }
+
+  function preloadSoundBytes(key) {
+    if (rawAudioPromises[key]) {
+      return rawAudioPromises[key];
+    }
+
+    const url = getSoundUrl(key);
+    if (!url || typeof fetch !== 'function') {
+      return Promise.resolve(null);
+    }
+
+    const pending = fetch(url)
+      .then((response) => {
+        if (!response || !response.ok) {
+          return null;
+        }
+        return response.arrayBuffer();
+      })
+      .catch(() => null)
+      .then((bytes) => {
+        if (!bytes && rawAudioPromises[key] === pending) {
+          delete rawAudioPromises[key];
+        }
+        return bytes;
+      });
+
+    rawAudioPromises[key] = pending;
+    return pending;
+  }
+
+  function getDecodedBuffer(ctx, key) {
+    if (decodedBuffers[key]) {
+      return Promise.resolve(decodedBuffers[key]);
+    }
+
+    return preloadSoundBytes(key)
+      .then((arrayBuffer) => {
+        if (!arrayBuffer) {
+          return null;
+        }
+        return ctx.decodeAudioData(arrayBuffer.slice(0));
+      })
+      .then((buffer) => {
+        if (buffer) {
+          decodedBuffers[key] = buffer;
+        }
+        return buffer || null;
+      })
+      .catch(() => null);
+  }
+
+  function withAudioContext(fn) {
+    const ctx = getAudioContext();
+    if (!ctx) {
+      return;
+    }
+
+    if (ctx.state === 'suspended') {
+      try {
+        const res = ctx.resume();
+        if (res && typeof res.then === 'function') {
+          res
+            .then(() => {
+              try {
+                fn(ctx);
+              } catch {
+                // Ignore audio playback errors
+              }
+            })
+            .catch(() => {});
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+
+    try {
+      fn(ctx);
+    } catch {
+      // Ignore audio playback errors
+    }
+  }
+
+  function playSound(key) {
+    withAudioContext((ctx) => {
+      getDecodedBuffer(ctx, key)
+        .then((buffer) => {
+          if (!buffer) {
+            return;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          const gain = ctx.createGain();
+          gain.gain.value = SOUND_VOLUME;
+          src.connect(gain).connect(ctx.destination);
+          src.start(ctx.currentTime);
+        })
+        .catch(() => {});
+    });
+  }
+
+  preloadSoundBytes('pen');
+  preloadSoundBytes('pencil');
+
+  function getExplicitPencilState(btn) {
+    const ariaPressed = btn.getAttribute('aria-pressed');
+    if (ariaPressed === 'true') return true;
+    if (ariaPressed === 'false') return false;
+
+    const ariaChecked = btn.getAttribute('aria-checked');
+    if (ariaChecked === 'true') return true;
+    if (ariaChecked === 'false') return false;
+
+    const dataState = (btn.getAttribute('data-state') || '').toLowerCase();
+    if (dataState === 'on' || dataState === 'active' || dataState === 'true') {
+      return true;
+    }
+    if (
+      dataState === 'off' ||
+      dataState === 'inactive' ||
+      dataState === 'false'
+    ) {
+      return false;
+    }
+
+    const dataActive = (btn.getAttribute('data-active') || '').toLowerCase();
+    if (
+      dataActive === 'on' ||
+      dataActive === 'active' ||
+      dataActive === 'true'
+    ) {
+      return true;
+    }
+    if (
+      dataActive === 'off' ||
+      dataActive === 'inactive' ||
+      dataActive === 'false'
+    ) {
+      return false;
+    }
+
+    return null;
+  }
+
+  function getElementClassString(el) {
+    return typeof el.className === 'string'
+      ? el.className
+      : el.getAttribute('class') || '';
+  }
+
+  function hasActivePencilClass(btn) {
+    const activePattern = /(?:^|[\s_-])(active|selected|pressed)(?:$|[\s_-])/i;
+    if (activePattern.test(getElementClassString(btn))) {
+      return true;
+    }
+
+    const descendants = btn.querySelectorAll('[class]');
+    for (const el of descendants) {
+      if (activePattern.test(getElementClassString(el))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  function playToggleSound(isPencilNowActive) {
+    playSound(isPencilNowActive ? 'pencil' : 'pen');
+  }
 
   function getKeyId(e) {
     return e.code || e.key;
@@ -64,6 +282,26 @@
       return;
     }
 
+    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') {
+      return;
+    }
+
+    const explicitBefore = getExplicitPencilState(btn);
+    const classBefore = hasActivePencilClass(btn);
+
+    // Initialize/resume AudioContext synchronously inside the keyup gesture
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      try {
+        const res = ctx.resume();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } catch {
+        // Ignore resume errors
+      }
+    }
+
     const prevFocus = document.activeElement;
     btn.click();
 
@@ -74,6 +312,44 @@
     ) {
       prevFocus.focus();
     }
+
+    function resolveAndPlay(attempt) {
+      const currentBtn = btn.isConnected ? btn : findPencilButton();
+      const explicitAfter = currentBtn
+        ? getExplicitPencilState(currentBtn)
+        : null;
+      const classAfter = currentBtn ? hasActivePencilClass(currentBtn) : null;
+
+      if (explicitAfter !== null) {
+        if (
+          explicitBefore !== null &&
+          explicitAfter === explicitBefore &&
+          attempt === 0
+        ) {
+          Promise.resolve().then(() => resolveAndPlay(1));
+          return;
+        }
+        fallbackPencilActive = explicitAfter;
+        playToggleSound(explicitAfter);
+        return;
+      }
+
+      if (classAfter !== null && classAfter !== classBefore) {
+        fallbackPencilActive = classAfter;
+        playToggleSound(classAfter);
+        return;
+      }
+
+      if (attempt === 0) {
+        Promise.resolve().then(() => resolveAndPlay(1));
+        return;
+      }
+
+      fallbackPencilActive = !fallbackPencilActive;
+      playToggleSound(fallbackPencilActive);
+    }
+
+    resolveAndPlay(0);
   }
 
   window.addEventListener(
