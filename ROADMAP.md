@@ -1,9 +1,5 @@
 # Roadmap
 
-## In Progress
-
-- **Resize / Fullscreen**: Theater / tab-fill fullscreen toggle button in the puzzle toolbar to hide page chrome, expand the board and clues to fill the window without scrolling, and remember the last setting across refreshes and puzzles.
-
 ## Later
 
 - **Pencil button focus**: Clicking the pencil button directly shouldn't steal focus from the grid (less important with a keyboard shortcut).
@@ -15,3 +11,5 @@
 ## Done
 
 - **Keyboard shortcut to toggle pencil mode**: Double-tap `Shift` toggles pencil mode without stealing focus from the grid.
+- **Sound effects for pencil mode toggle**: Subtle pen-click and pencil-scratch audio feedback when toggling pencil mode via the `Shift` shortcut.
+- **Resize / Fullscreen**: Theater / tab-fill fullscreen toggle button in the puzzle toolbar to hide page chrome, expand the board and clues to fill the window without scrolling, and remember the last setting across refreshes and puzzles.
